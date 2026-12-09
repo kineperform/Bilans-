@@ -112,9 +112,10 @@ td input,td select{min-width:70px}
 .backup{display:grid;gap:6px;margin-top:auto;padding-top:12px;border-top:1px solid var(--line)}
 .backup button{font-size:14px}
 #printout{display:none}
-body.printing .app{display:none}body.printing #printout{display:block;padding:20px}
+body.printing .app{display:none}body.printing #printout{display:block;padding:20px}body.printing{background:#fff;color:#13212e}
+@page{size:A4;margin:12mm 12mm 14mm}
 .pback{margin-bottom:16px}
-@media print{.pback{display:none}body{padding:0}}
+@media print{.pback{display:none}body{padding:0}body.printing #printout{padding:0}}
 @media(min-width:821px){aside{position:sticky;top:0;height:100vh;overflow:auto}}
 @media(max-width:820px){.pair{grid-template-columns:repeat(2,minmax(0,1fr))}.pair .pl{grid-column:1/-1;padding:0}.maprow{grid-template-columns:24px minmax(0,1fr)}.maprow .seg{grid-column:1/-1}.app{grid-template-columns:minmax(0,1fr)}aside{border-right:0;border-bottom:1px solid var(--line)}.list{max-height:40vh}.pain{grid-template-columns:minmax(0,1fr)}
  .resp thead{display:none}.resp tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;padding:8px 0;border-bottom:1px solid var(--line)}.resp td{padding:0}.resp td.x{width:auto}}
@@ -152,6 +153,8 @@ body.printing .app{display:none}body.printing #printout{display:block;padding:20
 <datalist id="mvts"><option>Flexion<option>Extension<option>Abduction<option>Adduction<option>Rotation interne<option>Rotation externe<option>Inclinaison<option>Rotation<option>Pronation<option>Supination<option>Flexion dorsale<option>Flexion plantaire</datalist>
 <datalist id="tsts"><option>Lachman<option>Tiroir antérieur<option>Tiroir postérieur<option>McMurray<option>Jobe<option>Neer<option>Hawkins-Kennedy<option>Patte<option>Speed<option>Lasègue<option>Slump test<option>Thomas<option>FABER (Patrick)<option>FADIR<option>Trendelenburg<option>Spurling<option>Phalen<option>Tinel<option>Thompson<option>Test de Romberg<option>Timed Up and Go<option>Test de marche 6 min</datalist>
 <script src="modeles.js"></script>
+<script src="cartes.js"></script>
+<script src="impression.js"></script>
 <script>
 {
 const $=s=>document.querySelector(s);
@@ -330,8 +333,7 @@ function blocks(b){
   cur=saved;return out;
 }
 function docTpl(){
-  const bl=blocks(cur);
-  const html=`<!DOCTYPE html><html lang="fr"><meta charset="utf-8"><title>${esc(MOD[cur.modele].nom)} ${esc(cur.nom)}</title><style>body{font:14px/1.5 system-ui,sans-serif;max-width:780px;margin:28px auto;padding:0 20px;color:#13212e}.brand{color:#15496e;border-left:4px solid #d95b33;padding-left:8px}h1{font-size:20px;margin:6px 0}h2{font-size:14px;margin:18px 0 4px;color:#fff;background:#15496e;padding:4px 8px;border-radius:4px}p{margin:2px 0}.foot{margin-top:28px;font-size:12px;color:#667}@media print{h2{-webkit-print-color-adjust:exact;print-color-adjust:exact}}</style><body><div class="brand">Kiné<b>Perform</b></div>${bl.map((x,i)=>i===0?`<h1>${esc(x.lines[0])}</h1>${x.lines.slice(1).map(l=>`<p>${esc(l)}</p>`).join('')}`:`<h2>${esc(x.h)}</h2>${x.lines.map(l=>`<p>${esc(l)}</p>`).join('')}`).join('')}<p class="foot">Document de travail KinéPerform.</p></body></html>`;
+  const html=window.KP_IMPRESSION.docHTML(cur,MOD[cur.modele],calcOf,ageOf);
   const name=`${cur.modele}-${(cur.nom||'patient').toLowerCase().replace(/[^a-z0-9]+/gi,'-')}-${cur.date}.html`;
   return{name,html};
 }
@@ -384,10 +386,12 @@ async function saveFile(name,data,type,msg){
 async function exportDoc(){const{name,html}=docOf();await saveFile(name,html,'text/html',status)}
 function printDoc(){
   const{html}=docOf();const st=(html.match(/<style>([\s\S]*?)<\/style>/)||['',''])[1];
-  $('#printout').innerHTML=`<button class="b pback" id="pback">← Retour au bilan</button><style>${st.replace(/body\{/g,'#printout{')}</style>`+html.split('<body>')[1].replace('</body></html>','');
+  const po=$('#printout');po.innerHTML='<button class="b pback" id="pback">← Retour au bilan</button><div id="pdoc"></div>';
+  const host=$('#pdoc'),root=host.attachShadow?host.attachShadow({mode:'open'}):host;
+  root.innerHTML=`<style>${st.replace(/@page\{[^}]*\}/g,'').replace(/(^|[}\s])body\{/g,'$1:host{display:block;').replace(/@media screen\{:host\{[^}]*\}\}/,'')}</style>`+html.split('<body>')[1].replace('</body></html>','');
   document.body.classList.add('printing');scrollTo({top:0});setTimeout(()=>window.print(),100);
 }
-$('#printout').addEventListener('click',e=>{if(e.target.id==='pback')document.body.classList.remove('printing')});
+$('#printout').addEventListener('click',e=>{if(e.target.id==='pback'){document.body.classList.remove('printing');$('#printout').innerHTML=''}});
 const BK='kine-bilans-derniere-sauvegarde';
 function bkInfo(){let d=null;try{d=localStorage.getItem(BK)}catch(e){}
   const n=Object.keys(store).length;
